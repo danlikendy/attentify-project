@@ -1,6 +1,6 @@
 # Attentify - Платформа прикладного внимания
 
-**Attentify** — это интерактивная платформа для изучения и применения архитектуры Transformer, реализованной с нуля по статье "Attention Is All You Need".
+**Attentify** — это интерактивная платформа для изучения и применения архитектуры Transformer, реализованной с нуля по статье "Attention Is All You Need"
 
 ## Что это такое?
 
@@ -54,7 +54,7 @@ python -m uvicorn app.main:app --reload
 
 ## Вклад в проект
 
-Мы приветствуем вклад сообщества! См. [CONTRIBUTING.md](./CONTRIBUTING.md) для деталей.
+Мы приветствуем вклад сообщества! См. [CONTRIBUTING.md](./CONTRIBUTING.md) для деталей
 
 ## Лицензия
 
