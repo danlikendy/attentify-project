@@ -40,26 +40,10 @@ pip install -r requirements.txt
 python -m uvicorn app.main:app --reload
 ```
 
-## Документация
-
-- [API Reference](./docs/api.md)
-- [Architecture Guide](./docs/architecture.md)
-- [User Guide](./docs/user-guide.md)
-
 ## Монетизация
 
 - **Freemium**: Базовые функции бесплатно, расширенные — по подписке
 - **B2B**: SaaS-лицензии и white-label API
 - **EdTech**: Образовательные пакеты для университетов
-
-## Вклад в проект
-
-Мы приветствуем вклад сообщества! См. [CONTRIBUTING.md](./CONTRIBUTING.md) для деталей
-
-## Лицензия
-
-MIT License - см. [LICENSE](./LICENSE) файл.
-
----
 
 **Attentify** — где внимание становится видимым и понятным
