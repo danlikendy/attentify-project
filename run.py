@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 def main():
     """Основная функция запуска."""
-    print("🧠 Запуск Attentify - Платформы прикладного внимания")
+    print("Запуск Attentify - Платформы прикладного внимания")
     print("=" * 60)
     
     # Проверяем наличие необходимых директорий
@@ -26,9 +26,9 @@ def main():
     port = int(os.getenv("PORT", "8000"))
     reload = os.getenv("RELOAD", "true").lower() == "true"
     
-    print(f"📍 Хост: {host}")
-    print(f"🚪 Порт: {port}")
-    print(f"🔄 Автоперезагрузка: {'Включена' if reload else 'Отключена'}")
+    print(f"Хост: {host}")
+    print(f"Порт: {port}")
+    print(f"Автоперезагрузка: {'Включена' if reload else 'Отключена'}")
     print("=" * 60)
     
     # Запускаем приложение
@@ -42,9 +42,9 @@ def main():
             access_log=True
         )
     except KeyboardInterrupt:
-        print("\n🛑 Приложение остановлено пользователем")
+        print("\nПриложение остановлено пользователем")
     except Exception as e:
-        print(f"❌ Ошибка при запуске: {e}")
+        print(f"Ошибка при запуске: {e}")
         sys.exit(1)
 
 def check_directories():
@@ -57,7 +57,7 @@ def check_directories():
     
     for directory in directories:
         Path(directory).mkdir(exist_ok=True)
-        print(f"✅ Директория {directory} готова")
+        print(f"Директория {directory} готова")
 
 if __name__ == "__main__":
     main()
