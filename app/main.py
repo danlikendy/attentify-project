@@ -1296,7 +1296,7 @@ async def root():
                         
                         outputDiv.innerHTML = `
                             <div style="margin-bottom: 1rem;">
-                                <strong style="color: var(--accent-green);">✅ Результат:</strong><br>
+                                <strong style="color: var(--accent-green);">Результат:</strong><br>
                                 <span style="color: var(--text-primary);">${result.output}</span>
                             </div>
                             <div style="background: var(--bg-input); padding: 1rem; border-radius: var(--radius-small); border: 1px solid rgba(255,255,255,0.1);">
