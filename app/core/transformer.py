@@ -31,7 +31,7 @@ class PositionalEncoding(nn.Module):
                            (-math.log(10000.0) / d_model))
         
         pe[:, 0::2] = torch.sin(position * div_term)
-        pe[:, 1::2] = torch.cos(position * div_term)
+        pe[:, 1::2] = torch.cos(position * div_term[:d_model // 2])
         pe = pe.unsqueeze(0).transpose(0, 1)
         
         self.register_buffer('pe', pe)
@@ -84,10 +84,12 @@ class ScaledDotProductAttention(nn.Module):
                 mask = mask.unsqueeze(1)
             
             # Apply mask
-            scores = scores.masked_fill(mask == 0, -1e9)
+            scores = scores.masked_fill(mask == 0, torch.finfo(scores.dtype).min)
         
         # Apply softmax to get attention weights
         attention_weights = F.softmax(scores, dim=-1)
+        if mask is not None:
+            attention_weights = attention_weights.masked_fill(mask == 0, 0.0)
         attention_weights = self.dropout(attention_weights)
         
         # Apply attention weights to values
