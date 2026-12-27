@@ -1,6 +1,6 @@
 # Attentify - Платформа прикладного внимания
 
-[Interactive study](https://danlikendy.github.io/attentify_project/) · Attentify explores the Transformer architecture. This example computes one row of scaled dot-product attention.
+[Interactive study](https://danlikendy.github.io/attentify-project/) · Attentify explores the Transformer architecture. This example computes one row of scaled dot-product attention.
 
 This is an exact calculation for one unmasked attention row. It does not load pretrained weights or explain a full model prediction.
 
@@ -34,8 +34,8 @@ Attentify — это не просто очередной ИИ-сервис, а 
 
 ```bash
 # Клонирование
-git clone https://github.com/danlikendy/attentify_project.git
-cd attentify_project
+git clone https://github.com/danlikendy/attentify-project.git
+cd attentify-project
 
 # Установка зависимостей
 pip install -r requirements.txt
