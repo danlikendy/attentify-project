@@ -1,53 +1,62 @@
-# Attentify - Платформа прикладного внимания
+# Attentify
 
-[Interactive study](https://danlikendy.github.io/attentify-project/) · Attentify explores the Transformer architecture. This example computes one row of scaled dot-product attention.
+[Interactive study](https://danlikendy.github.io/attentify-project/) · [Transformer implementation](app/core/transformer.py) · [Tests](tests)
 
-This is an exact calculation for one unmasked attention row. It does not load pretrained weights or explain a full model prediction.
+What can an attention weight tell you about the output? Hold the weights fixed at one third each. With values (−2, 1, 4) the output is 1. Replace 4 with −2 and it falls to −1. Mask the last key and both cases give −0.5.
 
-**Attentify** — это интерактивная платформа для изучения и применения архитектуры Transformer, реализованной с нуля по статье "Attention Is All You Need"
+The browser study lets you change those inputs. The local inspector runs a small PyTorch encoder–decoder and exposes the actual attention matrices. Its weights are randomly initialized with seed 42. The examples measure information flow and numerical agreement. They provide no evidence of translation quality or causal attribution.
 
-## Что это такое?
+## Inspect both heads
 
-Attentify — это не просто очередной ИИ-сервис, а **живой учебник** и **практический инструмент** для:
+Use Python 3.12 in a virtual environment.
 
-- **Изучения трансформеров** — визуализация механизма внимания в реальном времени
-- **Прикладных задач** — резюмирование, перевод, упрощение текстов
-- **Экспериментов** — настройка параметров модели и наблюдение за результатами
-- **B2B интеграций** — API для корпоративных решений
-
-## Уникальность проекта
-
-- **Собственная реализация** — трансформер написан с нуля, без готовых библиотек  
-- **Прозрачность** — видно, как работает внимание внутри модели  
-- **Интерактивность** — можно менять параметры и сразу видеть результат  
-- **Прикладность** — решает реальные бизнес-задачи  
-
-## Архитектура
-
-- **Backend**: Python + FastAPI + PyTorch
-- **Frontend**: React + TypeScript + D3.js для визуализации
-- **ML Core**: Собственная реализация Transformer
-- **Database**: PostgreSQL для пользователей и проектов
-- **Deployment**: Docker + Cloud (AWS/GCP)
-
-## Быстрый старт
-
-```bash
-# Клонирование
+```sh
 git clone https://github.com/danlikendy/attentify-project.git
 cd attentify-project
-
-# Установка зависимостей
-pip install -r requirements.txt
-
-# Запуск
-python -m uvicorn app.main:app --reload
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python run.py
 ```
 
-## Монетизация
+Open [the inspector](http://127.0.0.1:8000/), [the study](http://127.0.0.1:8000/study) or [the API reference](http://127.0.0.1:8000/docs). Docker users can run `docker compose up --build` from the repository root.
 
-- **Freemium**: Базовые функции бесплатно, расширенные — по подписке
-- **B2B**: SaaS-лицензии и white-label API
-- **EdTech**: Образовательные пакеты для университетов
+```sh
+curl -s http://127.0.0.1:8000/api/attention \
+  -H 'Content-Type: application/json' \
+  -d '{"source":[2,4,3,0],"target":[2,5,3]}'
+```
 
-**Attentify** — где внимание становится видимым и понятным
+Each sequence accepts 1–32 integer IDs in the range 0–31. Zero marks padding. The inspector uses one layer per stack, two heads, model width 16 and evaluation mode. Each result has axes **head × query × key**.
+
+| Matrix | Shape for this input | What to check |
+| --- | --- | --- |
+| Encoder | 2 × 4 × 4 | The fourth key receives zero weight |
+| Causal decoder | 2 × 3 × 3 | Entries above the diagonal are zero |
+| Cross-attention | 2 × 3 × 4 | Removing the final source zero preserves the first three columns within tolerance |
+
+Padding masks suppress keys. A padded query may still produce a row. A row with no visible keys returns zero weights and zero weighted values before the output projection and residual connection.
+
+## Reproduce the checks
+
+```sh
+python -m pytest -q
+# Optional browser parity check with Node.js
+PYTHONPATH=. python tests/reference.py | node tests/compare.mjs
+```
+
+- Move the same example between batch slots. Its logits must remain unchanged within tolerance.
+- Append source padding or replace a future target token. Check all output positions for the first intervention and only the unchanged prefix for the second.
+- Compare masked attention against PyTorch's scaled dot-product attention. Test fully masked rows and gradients separately.
+- Compare the JavaScript weights and scalar output with the PyTorch implementation for 96 combinations of dimensions, masks, scores and values. Absolute tolerance is 1e−10 in double precision.
+- Run a synthetic training step and reload the checkpoint. This checks the training path without estimating generalization.
+
+## Migration to 0.2
+
+The local API now accepts token IDs as JSON. The previous translation, summarization, text processing and vocabulary upload routes have been retired. The inspector needs no database, uploaded files or pretrained checkpoint. GitHub Pages runs the scalar example entirely in the browser.
+
+[Training utilities](app/core/trainer.py) remain available for local experiments. Save vocabularies as JSON and use matching token mappings when restoring a checkpoint. Legacy pickled vocabularies and checkpoints containing Python objects are unsupported. Rebuild them from trusted training data. Positional encoding and padding behavior changed, so prior runs require re-evaluation.
+
+## Reference
+
+Vaswani et al. (2017), [Attention Is All You Need](https://arxiv.org/abs/1706.03762), §3.2.1. The project implements scaled dot-product attention. Its small examples and warmup–cosine training schedule do not reproduce the paper's translation experiments.
