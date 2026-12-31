@@ -51,3 +51,8 @@ def inspect_attention(probe: Probe):
             torch.tensor([probe.source]), torch.tensor([probe.target])
         )
     return {name: tensor[0].tolist() for name, tensor in weights.items()}
+
+
+@app.get("/lab.html", include_in_schema=False)
+def scalar_lab():
+    return FileResponse(ROOT / "docs/lab.html")

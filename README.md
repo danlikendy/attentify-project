@@ -1,10 +1,14 @@
 # Attentify
 
-[Interactive study](https://danlikendy.github.io/attentify-project/) · [Transformer implementation](app/core/transformer.py) · [Tests](tests)
+[Model traces](https://danlikendy.github.io/attentify-project/) · [Transformer implementation](app/core/transformer.py) · [Tests](tests)
+
+Can a future token change a past prediction? The [model traces](https://danlikendy.github.io/attentify-project/) compare two runs of the local inspector, changing only the final target ID. The first two decoder rows stay fixed. A second test appends a masked source key. Run `python -m scripts.trace` from the repository root to regenerate the tables with your installed PyTorch version.
+
+## Optional scalar example
 
 What can an attention weight tell you about the output? Hold the weights fixed at one third each. With values (−2, 1, 4) the output is 1. Replace 4 with −2 and it falls to −1. Mask the last key and both cases give −0.5.
 
-The browser study lets you change those inputs. The local inspector runs a small PyTorch encoder–decoder and exposes the actual attention matrices. Its weights are randomly initialized with seed 42. The examples measure information flow and numerical agreement. They provide no evidence of translation quality or causal attribution.
+The [scalar lab](https://danlikendy.github.io/attentify-project/lab.html) lets you change those inputs. The local inspector runs a small PyTorch encoder–decoder and exposes the actual attention matrices. Its weights are randomly initialized with seed 42. The examples measure information flow and numerical agreement. They provide no evidence of translation quality or causal attribution.
 
 ## Inspect both heads
 
@@ -53,10 +57,11 @@ PYTHONPATH=. python tests/reference.py | node tests/compare.mjs
 
 ## Migration to 0.2
 
-The local API now accepts token IDs as JSON. The previous translation, summarization, text processing and vocabulary upload routes have been retired. The inspector needs no database, uploaded files or pretrained checkpoint. GitHub Pages runs the scalar example entirely in the browser.
+The local API now accepts token IDs as JSON. The previous translation, summarization, text processing and vocabulary upload routes have been retired. The inspector needs no database, uploaded files or pretrained checkpoint. GitHub Pages displays saved traces and runs the optional scalar example in the browser.
 
 [Training utilities](app/core/trainer.py) remain available for local experiments. Save vocabularies as JSON and use matching token mappings when restoring a checkpoint. Legacy pickled vocabularies and checkpoints containing Python objects are unsupported. Rebuild them from trusted training data. Positional encoding and padding behavior changed, so prior runs require re-evaluation.
 
 ## Reference
 
 Vaswani et al. (2017), [Attention Is All You Need](https://arxiv.org/abs/1706.03762), §3.2.1. The project implements scaled dot-product attention. Its small examples and warmup–cosine training schedule do not reproduce the paper's translation experiments.
+
