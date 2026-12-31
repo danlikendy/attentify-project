@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>What does an attention weight tell us? · Artem Tsygantsov</title><meta name="description" content="Change the keys, mask and values in a single attention row and inspect the weighted sum.">
+<title>Attentify · Inside a Transformer decoder · Artem Tsygantsov</title><meta name="description" content="Inspect attention matrices from two runs of a PyTorch Transformer.">
 <meta name="color-scheme" content="light">
 <style>
 :root{color-scheme:only light;background:#fff;color:#161616;--rule:#e2e2e2;--muted:#575757}
@@ -24,104 +24,40 @@ dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;border-bl
 dt,small{font-size:.8rem;line-height:1.55;color:var(--muted)}
 dd{font-size:clamp(1.35rem,3.5vw,1.85rem);letter-spacing:-.025em;font-weight:400;margin:3px 0 0}
 dd,b,output{font-variant-numeric:tabular-nums}
-form{margin:18px 0 10px;padding:22px 24px;border:1px solid #d8d8d8;border-radius:8px}
-label{display:grid;grid-template-columns:1fr auto;gap:4px 16px;font-size:.875rem;font-weight:500;margin-bottom:12px}
-b{font-weight:600}
-input,progress{grid-column:1/-1;min-width:0;width:100%;margin:0;accent-color:#161616}
-input{height:28px;cursor:pointer}
-progress{height:10px}
-button{font:500 .8125rem system-ui,sans-serif;padding:10px 16px;background:#fff;color:#161616;border:1px solid #aaa;border-radius:5px;cursor:pointer}
-button:hover{background:#f5f5f5;border-color:#161616}
-output{display:block;border-top:1px solid var(--rule);padding:16px 0;font-size:1.06rem;font-weight:600}
-summary{cursor:pointer}code{font-size:.85em}
-footer{border-top:1px solid var(--rule);padding:12px 14px 32px}
-footer span{margin-left:auto;color:var(--muted);font-weight:400;padding:10px}
-@media(max-width:600px){
-main{padding:36px 18px 24px}body{font-size:17px}
-dl{display:block;padding:10px 0}dl div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:4px 0}dd{font-size:1.05rem;margin:0;text-align:right}
-form{padding:16px}input{height:36px}footer{padding-inline:8px}footer span{margin:0;width:100%}
-}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.row label{margin:0}
-.track{display:grid;grid-template-columns:1.4em 1fr 4.5em;align-items:center;gap:8px;font: .85rem system-ui,sans-serif;text-align:right;font-variant-numeric:tabular-nums;margin:0 0 20px}
-.track progress{grid-column:auto}
-.check{display:flex;align-items:center;gap:8px;cursor:pointer}
-.check input{width:18px;height:18px}
-</style></head><body>
-<main><header><small>Attentify · Transformer mechanics</small>
-<h1>What does an attention weight tell us?</h1>
-<p>Three keys receive equal weight. Their values are −2, 1 and 4, so the output is 1. Change the last value to −2. The weights stay the same, but the output becomes −1.</p></header>
-<h2>Try one query</h2>
-<p>Move a dot product to change how much weight a key receives. Move a value to change what that key contributes to the sum.</p>
-<form id="lab">
-<div id="rows"></div>
-<label>Key dimension <b>16</b><input type="range" min="1" max="128" value="16" aria-label="Key dimension"></label>
-<label class="check"><input type="checkbox" id="mask">Mask C as a future key</label>
-<output id="result" aria-live="polite"></output>
-<button type="reset">Reset inputs</button></form>
-<small>One attention head with scalar values. All calculations run in your browser using synthetic inputs.</small>
-<h2>What does the mask change?</h2>
-<p>Reset the inputs and mask C. The second query in a causal decoder can use A and B. Each now receives half the weight, giving (−2 + 1) / 2 = −0.5. Even a very large dot product for C cannot change this result.</p>
-<h2>From scores to an output</h2>
-<p>For each visible key, divide the dot product by √d, where d is the key dimension. Subtract the largest visible score, exponentiate and divide by the sum of those exponentials. The result is a distribution over visible keys.</p>
-<p>Multiply each weight by its value and add the products. With unequal dot products, increasing d while holding the dot products fixed makes the distribution flatter. In a trained network, changing the dimension can also change the dot products.</p>
-<h2>What the model checks</h2>
-<p>The local PyTorch inspector exposes two heads from an untrained encoder and decoder. Append a zero to the source sequence and inspect cross-attention. The extra column should be zero and the previous weights should stay the same within rounding error.</p>
-<p>The tests also move an example to another batch position and replace a future token. Both checks compare logits in evaluation mode. They test information flow. A large attention weight alone cannot establish why a model made a prediction.</p>
-<small>Method adapted from <a href="https://arxiv.org/abs/1706.03762">Vaswani et al., Attention Is All You Need</a>, section 3.2.1.</small>
-</main>
-<footer><a href="https://danlikendy.github.io/danlikendy/">All studies</a><a href="https://github.com/danlikendy/attentify-project#readme">Project README</a><a href="https://github.com/danlikendy/attentify-project/blob/main/docs/index.html">Page source</a><span>© 2026 Artem Tsygantsov</span></footer>
-<script>
-function attention(dots, values, dimension, masked) {
-  const scores = dots.map((x,i) => masked && i === 2 ? -Infinity : x / Math.sqrt(dimension));
-  const max = Math.max(...scores);
-  const exp = scores.map(x => Math.exp(x - max));
-  const total = exp.reduce((sum,x) => sum+x, 0);
-  const weights = exp.map(x => x/total);
-  const result = weights.reduce((sum,w,i) => sum + w*values[i], 0);
-  return {weights, result};
-}
+table{width:100%;border-collapse:collapse;font: .91rem/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+th,td{text-align:right;border-bottom:1px solid var(--rule);padding:12px 5px}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+thead th{font-weight:500;color:#555}
+tbody th{font-weight:500}
+caption{text-align:left;font-size:.82rem;color:#555;padding-bottom:6px}
+figure{margin:26px 0}
+figcaption{font: .82rem/1.55 system-ui,sans-serif;color:#555;margin:14px 0}
+footer{border-top:1px solid var(--rule);padding:14px 14px 28px}
+footer span{margin-left:auto;color:#555}
+code{font-size:.85em}
+@media(max-width:560px){main{padding:34px 16px}body{font-size:17px}table{font-size:.76rem}th,td{padding:10px 3px}footer span{margin:10px}dd{font-size:1.4rem}}
 
-const form = document.querySelector('#lab');
-const dimension = form.querySelector('input[type=range]');
-const mask = form.querySelector('#mask');
-function slider(parent, title, limit, value) {
-  const label = document.createElement('label');
-  const input = document.createElement('input');
-  Object.assign(input, {type:'range',min:-limit,max:limit,defaultValue:value});
-  input.setAttribute('aria-label', title);
-  label.append(title, document.createElement('b'), input);
-  parent.append(label);
-  return input;
-}
-const rows = ['A','B','C'].map((key,i) => {
-  const pair = document.createElement('div');
-  pair.className = 'row';
-  const dot = slider(pair, 'Dot '+key, 20, 0);
-  const value = slider(pair, 'Value '+key, 5, [-2,1,4][i]);
-  const track = document.createElement('div');
-  track.className = 'track';
-  const bar = document.createElement('progress');
-  bar.setAttribute('aria-label', 'Weight '+key);
-  const label = document.createElement('span');
-  track.append(key, bar, label);
-  document.querySelector('#rows').append(pair, track);
-  return {dot, value, bar, label};
-});
-function render() {
-  for (const input of form.querySelectorAll('input[type=range]')) {
-    input.previousElementSibling.textContent = input.value;
-  }
-  const {weights,result} = attention(rows.map(r=>+r.dot.value), rows.map(r=>+r.value.value),
-                                     +dimension.value, mask.checked);
-  rows.forEach((row,i)=>{
-    row.bar.value = weights[i];
-    row.label.textContent = (weights[i]*100).toFixed(1)+'%';
-  });
-  document.querySelector('#result').textContent = 'Weighted sum ≈ '+result.toFixed(3);
-}
-form.oninput = render;
-form.onreset = () => requestAnimationFrame(render);
-form.onsubmit = event => event.preventDefault();
-render();
-</script></body></html>
+table{margin:24px 0;table-layout:fixed}
+td,th,td:first-child,th:first-child{text-align:center}
+td.zero{color:#666;background:#fafafa}
+caption{font-weight:600;color:#222}
+</style></head><body><main>
+<header><small>Attentify · PyTorch Transformer</small>
+<h1>Can a decoder see the next token?</h1>
+<p>Change the last token and watch which rows move. In this implementation the last row changes, while the first two keep the same attention weights and output logits within numerical tolerance.</p></header>
+<h2>One edit, two runs</h2>
+<p>Attentify implements an encoder and a decoder in PyTorch. The local inspector uses one layer in each stack and two attention heads. We hold the source fixed at [2, 4, 3, 0] and change the target from [2, 5, 3] to [2, 5, 7]. These numbers are token IDs.</p>
+<p>Read across a row to see how a query divides its attention among keys. Darker cells carry more weight. In both runs the second query can see IDs 2 and 5. The causal mask blocks the third column until the third step.</p>
+<!-- trace -->
+<small>CPU · PyTorch 2.13.0 · seed 42 · head 1 of 2 · evaluation mode</small>
+<table><caption>A · Decoder self-attention before the edit</caption><thead><tr><th>Query</th><th scope="col">2</th><th scope="col">5</th><th scope="col">3</th></tr></thead><tbody><tr><th scope="row">2</th><td style="background:rgba(24,104,91,0.320)">1.0000</td><td class="zero">0</td><td class="zero">0</td></tr><tr><th scope="row">5</th><td style="background:rgba(24,104,91,0.109)">0.3397</td><td style="background:rgba(24,104,91,0.211)">0.6603</td><td class="zero">0</td></tr><tr><th scope="row">3</th><td style="background:rgba(24,104,91,0.150)">0.4703</td><td style="background:rgba(24,104,91,0.124)">0.3881</td><td style="background:rgba(24,104,91,0.045)">0.1416</td></tr></tbody></table>
+<table><caption>B · Decoder self-attention after replacing 3 with 7</caption><thead><tr><th>Query</th><th scope="col">2</th><th scope="col">5</th><th scope="col">7</th></tr></thead><tbody><tr><th scope="row">2</th><td style="background:rgba(24,104,91,0.320)">1.0000</td><td class="zero">0</td><td class="zero">0</td></tr><tr><th scope="row">5</th><td style="background:rgba(24,104,91,0.109)">0.3397</td><td style="background:rgba(24,104,91,0.211)">0.6603</td><td class="zero">0</td></tr><tr><th scope="row">7</th><td style="background:rgba(24,104,91,0.149)">0.4669</td><td style="background:rgba(24,104,91,0.089)">0.2796</td><td style="background:rgba(24,104,91,0.081)">0.2535</td></tr></tbody></table>
+<h2>What happens to a padding token?</h2><p>Return to target [2, 5, 3]. The decoder now looks across to the source. Each row can use all three real source keys. The last column receives zero weight because ID 0 marks padding.</p>
+<table><caption>C · Cross-attention with a padded source</caption><thead><tr><th>Query</th><th scope="col">2</th><th scope="col">4</th><th scope="col">3</th><th scope="col">0 (pad)</th></tr></thead><tbody><tr><th scope="row">2</th><td style="background:rgba(24,104,91,0.117)">0.3650</td><td style="background:rgba(24,104,91,0.115)">0.3596</td><td style="background:rgba(24,104,91,0.088)">0.2754</td><td class="zero">0</td></tr><tr><th scope="row">5</th><td style="background:rgba(24,104,91,0.084)">0.2612</td><td style="background:rgba(24,104,91,0.082)">0.2563</td><td style="background:rgba(24,104,91,0.154)">0.4825</td><td class="zero">0</td></tr><tr><th scope="row">3</th><td style="background:rgba(24,104,91,0.074)">0.2301</td><td style="background:rgba(24,104,91,0.107)">0.3346</td><td style="background:rgba(24,104,91,0.139)">0.4353</td><td class="zero">0</td></tr></tbody></table>
+<!-- end trace -->
+<p>Remove the final zero and run the model again. The remaining cross-attention columns agree for both heads. All three output positions also agree. Without a source padding mask the extra position could take weight away from the real keys.</p>
+<h2>What the checks establish</h2>
+<p>The script compares the full output logits before rounding, using an absolute tolerance of 10⁻⁶ and a relative tolerance of 10⁻⁵. The tables show only the first head to keep the comparison readable. These examples exercise information flow in an untrained model. They cannot tell us how well it translates.</p>
+<h2>Run the experiment</h2>
+<p>Follow the <a href="https://github.com/danlikendy/attentify-project#inspect-both-heads">local setup</a> to enter your own token sequences. Run <code>python -m scripts.trace</code> to rebuild these tables. The <a href="lab.html">scalar example</a> isolates the arithmetic behind one row.</p>
+</main><footer><a href="https://danlikendy.github.io/danlikendy/">All studies</a><a href="https://github.com/danlikendy/attentify-project/blob/main/app/core/transformer.py">Model</a><a href="https://github.com/danlikendy/attentify-project/blob/main/scripts/trace.py">Experiment</a><span>© 2026 Artem Tsygantsov</span></footer></body></html>

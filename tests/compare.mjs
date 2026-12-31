@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {strict as assert} from 'node:assert';
 
-const html = readFileSync(new URL('../docs/index.html',import.meta.url),'utf8');
+const html = readFileSync(new URL('../docs/lab.html',import.meta.url),'utf8');
 const source = html.split('<script>')[1].split('const form =')[0];
 const attention = runInNewContext(source+'\nattention');
 const cases = JSON.parse(readFileSync(0,'utf8'));
