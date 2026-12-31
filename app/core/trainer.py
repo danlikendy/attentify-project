@@ -2,14 +2,12 @@
 Transformer Training Module
 
 This module implements the training loop for the Transformer model,
-including the learning rate schedule and optimization strategy
-described in the "Attention Is All You Need" paper.
+with a linear warmup and cosine decay.
 """
 
 import math
-import time
 import logging
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Dict, List, Tuple
 from pathlib import Path
 
 import torch
@@ -17,8 +15,7 @@ import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader, Dataset
 from torch.nn.utils import clip_grad_norm_
-import numpy as np
-from tqdm import tqdm
+
 
 from .transformer import Transformer
 from .text_processor import Vocabulary, TextProcessor
@@ -99,6 +96,12 @@ class WarmupCosineScheduler:
         
         return lr
     
+    def state_dict(self):
+        return {"current_step": self.current_step}
+
+    def load_state_dict(self, state):
+        self.current_step = state["current_step"]
+
     def get_last_lr(self) -> List[float]:
         """Get current learning rate."""
         return [param_group['lr'] for param_group in self.optimizer.param_groups]
@@ -173,9 +176,8 @@ class TransformerTrainer:
         total_loss = 0.0
         total_steps = len(dataloader)
         
-        progress_bar = tqdm(dataloader, desc=f'Epoch {epoch}')
         
-        for batch_idx, (src, tgt) in enumerate(progress_bar):
+        for src, tgt in dataloader:
             # Move to device
             src = src.to(self.device)
             tgt = tgt.to(self.device)
@@ -202,25 +204,15 @@ class TransformerTrainer:
             # Gradient clipping
             clip_grad_norm_(self.model.parameters(), self.max_grad_norm)
             
-            # Optimizer step
-            self.optimizer.step()
-            
-            # Update learning rate
+            # Set the learning rate before the update it controls.
             if self.scheduler:
                 self.scheduler.step()
+            self.optimizer.step()
             
             # Update metrics
             total_loss += loss.item()
             self.current_step += 1
             
-            # Update progress bar
-            current_lr = self.optimizer.param_groups[0]['lr']
-            progress_bar.set_postfix({
-                'Loss': f'{loss.item():.4f}',
-                'LR': f'{current_lr:.2e}',
-                'Step': self.current_step
-            })
-        
         avg_loss = total_loss / total_steps
         return {'train_loss': avg_loss}
     
@@ -336,7 +328,7 @@ class TransformerTrainer:
             
             # Early stopping check
             if val_metrics['val_loss'] < best_val_loss:
-                best_val_loss = val_metrics['val_loss']
+                best_val_loss = self.best_loss = val_metrics['val_loss']
                 patience_counter = 0
                 # Save best model
                 self.save_checkpoint(save_path / 'best_model.pt')
@@ -358,8 +350,8 @@ class TransformerTrainer:
             'optimizer_state_dict': self.optimizer.state_dict(),
             'scheduler_state_dict': self.scheduler.state_dict() if self.scheduler else None,
             'best_loss': self.best_loss,
-            'src_vocab': self.src_vocab,
-            'tgt_vocab': self.tgt_vocab,
+            'src_vocab': self.src_vocab.token2idx,
+            'tgt_vocab': self.tgt_vocab.token2idx,
             'model_config': {
                 'd_model': self.model.d_model,
                 'n_layers': self.model.n_layers,
@@ -373,7 +365,10 @@ class TransformerTrainer:
     
     def load_checkpoint(self, filepath: str):
         """Load model checkpoint."""
-        checkpoint = torch.load(filepath, map_location=self.device)
+        checkpoint = torch.load(filepath, map_location=self.device, weights_only=True)
+        if (checkpoint['src_vocab'] != self.src_vocab.token2idx or
+                checkpoint['tgt_vocab'] != self.tgt_vocab.token2idx):
+            raise ValueError("Checkpoint vocabulary mismatch")
         
         self.model.load_state_dict(checkpoint['model_state_dict'])
         self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
@@ -388,46 +383,26 @@ class TransformerTrainer:
         self.logger.info(f"Checkpoint loaded from {filepath}")
         self.logger.info(f"Resuming from epoch {self.current_epoch}, step {self.current_step}")
     
-    def generate_text(self, src_text: str, max_length: int = 100,
-                     beam_size: int = 4, length_penalty: float = 0.6) -> str:
-        """
-        Generate text using the trained model.
-        
-        Args:
-            src_text: Source text
-            max_length: Maximum generation length
-            beam_size: Beam search size
-            length_penalty: Length penalty for beam search
-        
-        Returns:
-            Generated text
-        """
+    def generate_text(self, src_text: str, max_length: int = 100) -> str:
+        """Greedy decoding with the supplied model and vocabulary."""
         self.model.eval()
-        
-        # Preprocess source text
-        processor = TextProcessor(self.src_vocab, self.tgt_vocab)
-        src_tensor, _ = processor.prepare_batch([src_text], task='inference')
-        src_tensor = src_tensor.to(self.device)
-        
+        src_tensor = torch.tensor([self.src_vocab.encode(src_text)], device=self.device)
+
         # Initialize target sequence
         batch_size = src_tensor.size(0)
         tgt = torch.full((batch_size, 1), 
                         self.tgt_vocab.token2idx[self.tgt_vocab.sos_token],
                         dtype=torch.long, device=self.device)
         
-        # Beam search
+        # Greedy decoding
         with torch.no_grad():
             for _ in range(max_length - 1):
                 # Forward pass
                 output = self.model(src_tensor, tgt)
                 next_token_logits = output[:, -1, :]
                 
-                # Get top-k tokens
-                top_k_logits, top_k_indices = torch.topk(next_token_logits, beam_size, dim=-1)
-                
-                # Select next token (greedy for simplicity, can be enhanced with beam search)
-                next_token = top_k_logits.argmax(dim=-1, keepdim=True)
-                
+                next_token = next_token_logits.argmax(dim=-1, keepdim=True)
+
                 # Append to target sequence
                 tgt = torch.cat([tgt, next_token], dim=1)
                 
@@ -452,13 +427,9 @@ class TransformerTrainer:
         """
         self.model.eval()
         
-        # Preprocess texts
-        processor = TextProcessor(self.src_vocab, self.tgt_vocab)
-        src_tensor, _ = processor.prepare_batch([src_text], task='inference')
-        tgt_tensor, _ = processor.prepare_batch([tgt_text], task='inference')
-        src_tensor = src_tensor.to(self.device)
-        tgt_tensor = tgt_tensor.to(self.device)
-        
+        src_tensor = torch.tensor([self.src_vocab.encode(src_text)], device=self.device)
+        tgt_tensor = torch.tensor([self.tgt_vocab.encode(tgt_text)], device=self.device)
+
         # Get attention weights
         with torch.no_grad():
             attention_weights = self.model.get_attention_weights(src_tensor, tgt_tensor)
