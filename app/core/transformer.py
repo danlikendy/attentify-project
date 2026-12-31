@@ -11,7 +11,7 @@ import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from typing import Optional, Tuple, Dict, Any
+from typing import Optional, Tuple, Dict
 
 
 class PositionalEncoding(nn.Module):
@@ -39,9 +39,12 @@ class PositionalEncoding(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
         Args:
-            x: Input tensor of shape [seq_len, batch_size, d_model]
+            x: Input tensor of shape [batch_size, seq_len, d_model]
         """
-        return x + self.pe[:x.size(0)]
+        if x.size(1) > self.pe.size(0):
+            raise ValueError("Sequence exceeds positional encoding capacity")
+        # Preserve the original buffer layout for state dictionaries.
+        return x + self.pe[:x.size(1)].transpose(0, 1)
 
 
 class ScaledDotProductAttention(nn.Module):
@@ -336,10 +339,9 @@ class Transformer(nn.Module):
     def generate_tgt_mask(self, tgt: torch.Tensor) -> torch.Tensor:
         """Generate target mask for causal attention."""
         tgt_len = tgt.size(1)
-        tgt_mask = torch.tril(torch.ones(tgt_len, tgt_len)).bool()
-        tgt_mask = tgt_mask.unsqueeze(0).unsqueeze(0)
-        return tgt_mask
-    
+        causal = torch.ones(tgt_len, tgt_len, dtype=torch.bool, device=tgt.device).tril()
+        return causal & tgt.ne(0)[:, None, None, :]
+
     def encode(self, src: torch.Tensor, src_mask: Optional[torch.Tensor] = None) -> torch.Tensor:
         """
         Encode source sequence.
@@ -378,15 +380,6 @@ class Transformer(nn.Module):
         Returns:
             Decoded target sequence
         """
-        if src_mask is None:
-            # We need to create a src_mask that matches the encoder_output sequence length
-            # Since we don't have access to src here, we'll create a mask based on encoder_output
-            src_len = encoder_output.size(1)
-            tgt_len = tgt.size(1)
-            # Create a mask that allows attention from target to source
-            # Shape: [1, 1, tgt_len, src_len] - allows each target position to attend to all source positions
-            src_mask = torch.ones(1, 1, tgt_len, src_len, device=encoder_output.device)
-        
         if tgt_mask is None:
             tgt_mask = self.generate_tgt_mask(tgt)
         
@@ -412,10 +405,11 @@ class Transformer(nn.Module):
             Output logits [batch_size, tgt_len, tgt_vocab_size]
         """
         # Encode source
-        encoder_output = self.encode(src)
+        src_mask = self.generate_src_mask(src)
+        encoder_output = self.encode(src, src_mask)
         
         # Decode target
-        decoder_output = self.decode(tgt, encoder_output)
+        decoder_output = self.decode(tgt, encoder_output, src_mask)
         
         # Project to vocabulary
         output = self.output_projection(decoder_output)

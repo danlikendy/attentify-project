@@ -7,11 +7,10 @@ for the Transformer model, including support for multiple languages and tasks.
 
 import re
 import json
-import pickle
-from typing import List, Dict, Tuple, Optional, Union
+
+from typing import List, Tuple, Optional
 from collections import Counter
 import torch
-import numpy as np
 
 
 class Vocabulary:
@@ -108,23 +107,22 @@ class Vocabulary:
         """Save vocabulary to file."""
         vocab_data = {
             'token2idx': self.token2idx,
-            'idx2token': self.idx2token,
             'token_freq': dict(self.token_freq),
             'min_freq': self.min_freq,
             'max_size': self.max_size
         }
-        with open(filepath, 'wb') as f:
-            pickle.dump(vocab_data, f)
+        with open(filepath, 'w', encoding='utf-8') as f:
+            json.dump(vocab_data, f, ensure_ascii=False)
     
     @classmethod
     def load(cls, filepath: str) -> 'Vocabulary':
         """Load vocabulary from file."""
-        with open(filepath, 'rb') as f:
-            vocab_data = pickle.load(f)
+        with open(filepath, 'r', encoding='utf-8') as f:
+            vocab_data = json.load(f)
         
         vocab = cls(vocab_data['min_freq'], vocab_data['max_size'])
         vocab.token2idx = vocab_data['token2idx']
-        vocab.idx2token = vocab_data['idx2token']
+        vocab.idx2token = {i: t for t, i in vocab.token2idx.items()}
         vocab.token_freq = Counter(vocab_data['token_freq'])
         
         return vocab
@@ -237,12 +235,11 @@ class TextProcessor:
             
             # Causal mask
             seq_len = tgt_tensor.size(1)
-            causal_mask = torch.tril(torch.ones(seq_len, seq_len)).bool()
+            causal_mask = torch.tril(torch.ones(seq_len, seq_len, device=tgt_tensor.device, dtype=torch.bool))
             causal_mask = causal_mask.unsqueeze(0).unsqueeze(0)
             
             # Combine masks
             tgt_mask = tgt_padding_mask & causal_mask
-            tgt_mask = tgt_mask.unsqueeze(1)  # [batch_size, 1, seq_len, seq_len]
             
             return src_mask, tgt_mask
         else:
